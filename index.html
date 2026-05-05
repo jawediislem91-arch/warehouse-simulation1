@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Terminal Warehouse — DRÄXLMAIER METS</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --bg2: #111418;
+  --bg3: #181c22;
+  --bg4: #1e232b;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.14);
+  --text: #e8eaf0;
+  --text2: #8a90a0;
+  --text3: #555d6e;
+  --accent: #00d4a8;
+  --accent2: #0097ff;
+  --warn: #f59e0b;
+  --err: #ef4444;
+  --ok: #22c55e;
+  --purple: #a78bfa;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Syne', sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--sans); overflow-x: hidden; }
+
+/* ── SCANLINES overlay ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events: none; z-index: 9999;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(0,212,168,0.04), transparent);
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon { width: 36px; height: 36px; border: 1.5px solid var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.logo-text { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--text); }
+.logo-sub { font-size: 10px; color: var(--text3); font-family: var(--mono); letter-spacing: 0.1em; }
+.status-row { display: flex; gap: 8px; align-items: center; }
+.chip { font-family: var(--mono); font-size: 10px; padding: 4px 10px; border-radius: 4px; border: 1px solid; display: flex; align-items: center; gap: 5px; }
+.chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.chip-ok { color: var(--ok); border-color: rgba(34,197,94,0.3); background: rgba(34,197,94,0.06); }
+.chip-info { color: var(--accent2); border-color: rgba(0,151,255,0.3); background: rgba(0,151,255,0.06); }
+.chip-warn { color: var(--warn); border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.06); }
+
+/* ── MAIN LAYOUT ── */
+.main { display: grid; grid-template-columns: 340px 1fr 300px; gap: 1px; background: var(--border); min-height: calc(100vh - 57px); }
+.col { background: var(--bg); }
+
+/* ── PANELS ── */
+.panel { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.panel-title { font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; color: var(--text3); margin-bottom: 12px; text-transform: uppercase; display: flex; align-items: center; gap: 6px; }
+.panel-title::before { content: '//'; color: var(--accent); }
+
+/* ── BADGE CARDS ── */
+.badge-card {
+  border: 1px solid var(--border2); border-radius: 8px; padding: 11px 14px;
+  cursor: pointer; transition: all 0.2s; margin-bottom: 6px;
+  background: var(--bg2);
+  position: relative; overflow: hidden;
+}
+.badge-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(0,212,168,0.04), transparent); opacity: 0; transition: opacity 0.2s; }
+.badge-card:hover { border-color: rgba(0,212,168,0.3); }
+.badge-card:hover::after { opacity: 1; }
+.badge-card.active { border-color: var(--accent); background: rgba(0,212,168,0.06); }
+.badge-card.active::after { opacity: 1; }
+.badge-card.scanning { animation: scanFlash 0.35s ease; }
+@keyframes scanFlash { 0%{background:rgba(0,212,168,0.2)} 100%{background:rgba(0,212,168,0.06)} }
+.bc-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.bc-uid { font-family: var(--mono); font-size: 10px; color: var(--accent); }
+.bc-qte { font-family: var(--mono); font-size: 10px; color: var(--accent2); background: rgba(0,151,255,0.1); padding: 2px 7px; border-radius: 3px; }
+.bc-op { font-size: 13px; font-weight: 600; color: var(--text); }
+.bc-meta { display: flex; justify-content: space-between; margin-top: 4px; }
+.bc-art { font-family: var(--mono); font-size: 10px; color: var(--text2); }
+.bc-poids { font-family: var(--mono); font-size: 10px; color: var(--text3); }
+
+/* ── CALCUL BOX ── */
+.calcul-card { background: var(--bg3); border: 1px solid var(--border2); border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+.calc-formula { font-family: var(--mono); font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+.calc-eq { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.calc-result { font-size: 26px; font-weight: 700; color: var(--accent); font-family: var(--mono); }
+.calc-unit { font-size: 14px; color: var(--text3); font-family: var(--mono); }
+.calc-tol { font-family: var(--mono); font-size: 10px; color: var(--text3); padding-top: 6px; border-top: 1px solid var(--border); margin-top: 6px; }
+.calc-stop { font-family: var(--mono); font-size: 11px; color: var(--warn); margin-top: 4px; }
+
+/* ── BUTTONS ── */
+.btn { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid; font-family: var(--sans); font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em; margin-bottom: 6px; }
+.btn-accent { background: rgba(0,212,168,0.1); color: var(--accent); border-color: rgba(0,212,168,0.4); }
+.btn-accent:hover:not(:disabled) { background: rgba(0,212,168,0.2); }
+.btn-accent:disabled { opacity: 0.3; cursor: not-allowed; }
+.btn-ghost { background: transparent; color: var(--text2); border-color: var(--border2); }
+.btn-ghost:hover { background: var(--bg3); color: var(--text); }
+
+/* ── RADAR ── */
+#radar-canvas { display: block; margin: 0 auto; }
+
+/* ── MIDDLE COLUMN ── */
+.mid-top { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+
+/* ── WEIGHT DISPLAY ── */
+.weight-hero { display: flex; align-items: baseline; gap: 8px; margin: 8px 0; }
+.weight-big { font-family: var(--mono); font-size: 40px; font-weight: 700; color: var(--text); transition: color 0.3s; }
+.weight-unit { font-family: var(--mono); font-size: 18px; color: var(--text3); }
+.weight-target { font-family: var(--mono); font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+/* ── PROGRESS BARS ── */
+.prog-block { margin-bottom: 14px; }
+.prog-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
+.prog-lbl { font-family: var(--mono); font-size: 10px; color: var(--text3); }
+.prog-val { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--text); }
+.prog-track { height: 8px; background: var(--bg3); border-radius: 4px; overflow: hidden; position: relative; border: 1px solid var(--border); }
+.prog-fill { height: 100%; border-radius: 4px; transition: width 0.12s linear, background 0.3s; position: relative; }
+.prog-fill::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 20px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15)); }
+
+/* ── GRAPH ── */
+.graph-container { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 14px; }
+.graph-title { font-family: var(--mono); font-size: 9px; color: var(--text3); margin-bottom: 6px; letter-spacing: 0.1em; }
+#wgraph { width: 100%; height: 80px; display: block; }
+
+/* ── STATUS PILL ── */
+.status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 500; border: 1px solid; margin-bottom: 10px; }
+
+/* ── LCD ── */
+.lcd-wrap { background: #0d1a0d; border: 2px solid #1a3a1a; border-radius: 6px; padding: 10px 12px; margin-bottom: 6px; box-shadow: inset 0 0 20px rgba(0,0,0,0.5), 0 0 10px rgba(0,50,0,0.3); }
+.lcd-line { font-family: var(--mono); font-size: 12px; color: #00ff41; line-height: 1.8; white-space: pre; overflow: hidden; text-shadow: 0 0 8px rgba(0,255,65,0.4); }
+.lcd-cursor { animation: blink 1s step-end infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ── RIGHT COLUMN ── */
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0; }
+.kpi { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+.kpi-lbl { font-family: var(--mono); font-size: 9px; color: var(--text3); letter-spacing: 0.08em; margin-bottom: 4px; }
+.kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); }
+.kpi-val.g { color: var(--ok); }
+.kpi-val.r { color: var(--err); }
+.kpi-val.b { color: var(--accent2); }
+.kpi-val.a { color: var(--accent); }
+
+/* ── LOG ── */
+.log-container { background: var(--bg2); }
+.log-head { padding: 8px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+.log-head-title { font-family: var(--mono); font-size: 9px; color: var(--text3); letter-spacing: 0.12em; }
+.log-body { height: 180px; overflow-y: auto; padding: 4px 0; }
+.log-body::-webkit-scrollbar { width: 3px; }
+.log-body::-webkit-scrollbar-track { background: transparent; }
+.log-body::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 2px; }
+.log-line { display: flex; gap: 10px; padding: 3px 18px; font-family: var(--mono); font-size: 10px; border-bottom: 1px solid rgba(255,255,255,0.02); }
+.log-line:last-child { border: none; }
+.log-t { color: var(--text3); min-width: 52px; }
+.log-m { }
+.log-ok { color: var(--ok); }
+.log-warn { color: var(--warn); }
+.log-err { color: var(--err); }
+.log-info { color: var(--accent2); }
+.log-sys { color: var(--purple); }
+
+/* ── STAGE INDICATOR ── */
+.stages { display: flex; gap: 0; margin-bottom: 12px; }
+.stage { flex: 1; padding: 6px 0; text-align: center; font-family: var(--mono); font-size: 9px; color: var(--text3); border-bottom: 2px solid var(--border); transition: all 0.3s; }
+.stage.active { color: var(--accent); border-color: var(--accent); }
+.stage.done { color: var(--ok); border-color: var(--ok); }
+.stage-num { display: block; font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+
+/* ── RADAR SLOTS ── */
+.slot-list { max-height: 200px; overflow-y: auto; padding-right: 4px; }
+.slot-list::-webkit-scrollbar { width: 3px; }
+.slot-list::-webkit-scrollbar-thumb { background: var(--bg4); }
+.slot-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 4px; cursor: pointer; transition: background 0.15s; margin-bottom: 2px; }
+.slot-item:hover { background: var(--bg3); }
+.slot-item.sel { background: rgba(0,212,168,0.08); }
+.slot-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.slot-num { font-family: var(--mono); font-size: 9px; color: var(--text3); min-width: 22px; }
+.slot-art { font-family: var(--mono); font-size: 10px; color: var(--text2); flex: 1; }
+.slot-pct { font-family: var(--mono); font-size: 9px; }
+
+/* ── RFID SCAN ANIMATION ── */
+.scan-ring { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 0; height: 0; border-radius: 50%; background: transparent; border: 2px solid var(--accent); opacity: 0; pointer-events: none; z-index: 1000; }
+.scan-ring.active { animation: ringExpand 0.6s ease-out forwards; }
+@keyframes ringExpand { 0%{width:0;height:0;opacity:0.8;} 100%{width:200px;height:200px;opacity:0;margin:-100px;} }
+
+/* ── TOOLTIP ── */
+.tooltip { position: absolute; background: var(--bg4); border: 1px solid var(--border2); border-radius: 6px; padding: 6px 10px; font-family: var(--mono); font-size: 10px; color: var(--text); pointer-events: none; z-index: 100; white-space: nowrap; display: none; }
+</style>
+</head>
+<body>
+
+<div class="scan-ring" id="scan-ring"></div>
+<div class="tooltip" id="tooltip"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <path d="M9 1L16 5v8L9 17 2 13V5L9 1z" stroke="#00d4a8" stroke-width="1.2"/>
+        <circle cx="9" cy="9" r="2.5" fill="#00d4a8" opacity="0.6"/>
+        <path d="M9 6v3l2 1.5" stroke="#00d4a8" stroke-width="1" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">SMART TERMINAL WAREHOUSE</div>
+      <div class="logo-sub">DRÄXLMAIER — METS / CIP DEPT.</div>
+    </div>
+  </div>
+  <div class="status-row">
+    <div class="chip chip-ok">ESP32 ONLINE</div>
+    <div class="chip chip-ok">HX711 READY</div>
+    <div class="chip chip-ok">MQTT CONNECTED</div>
+    <div class="chip chip-info" id="sys-chip">AWAITING BADGE</div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- COL 1 : RFID + Calcul -->
+  <div class="col">
+    <div class="panel">
+      <div class="panel-title">Cartes de travail RFID</div>
+      <div id="badge-list"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Calcul poids cible</div>
+      <div id="calcul-area">
+        <div class="calcul-card" style="text-align:center;padding:20px;">
+          <div style="font-family:var(--mono);font-size:11px;color:var(--text3);">
+            En attente du scan badge...
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-accent" id="btn-dist" onclick="lancerDistribution()" disabled>
+        ▶ LANCER LA DISTRIBUTION
+      </button>
+      <button class="btn btn-ghost" onclick="resetSys()">↺ RÉINITIALISER</button>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Compartiments (60 slots)</div>
+      <div class="slot-list" id="slot-list"></div>
+    </div>
+  </div>
+
+  <!-- COL 2 : Capteur + Progression -->
+  <div class="col">
+    <div class="mid-top">
+      <div class="stages" id="stages">
+        <div class="stage" id="s0"><span class="stage-num">①</span>SCAN</div>
+        <div class="stage" id="s1"><span class="stage-num">②</span>CALCUL</div>
+        <div class="stage" id="s2"><span class="stage-num">③</span>TARE</div>
+        <div class="stage" id="s3"><span class="stage-num">④</span>DISTRIB</div>
+        <div class="stage" id="s4"><span class="stage-num">⑤</span>ARRÊT</div>
+        <div class="stage" id="s5"><span class="stage-num">⑥</span>VALID.</div>
+      </div>
+
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;">
+        <div>
+          <div style="font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:0.1em;margin-bottom:4px;">POIDS MESURÉ — HX711</div>
+          <div class="weight-hero">
+            <span class="weight-big" id="w-now">0.0000</span>
+            <span class="weight-unit">g</span>
+          </div>
+          <div class="weight-target" id="w-target">Cible : — g</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-family:var(--mono);font-size:9px;color:var(--text3);margin-bottom:4px;">QTÉ ESTIMÉE</div>
+          <div style="font-family:var(--mono);font-size:28px;font-weight:700;color:var(--accent2);" id="qte-now">0</div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text3);" id="qte-target">/ — pcs</div>
+        </div>
+      </div>
+
+      <span class="status-pill" id="status-pill" style="color:var(--text3);border-color:var(--border2);background:var(--bg3);">
+        En attente
+      </span>
+    </div>
+
+    <div class="panel">
+      <div class="prog-block">
+        <div class="prog-head">
+          <span class="prog-lbl">PROGRESSION POIDS</span>
+          <span class="prog-val" id="pct-poids">0%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill" id="bar-poids" style="width:0%;background:var(--accent);"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:3px;">
+          <span>0 g</span>
+          <span id="cible-lbl-poids">cible — g</span>
+        </div>
+      </div>
+
+      <div class="prog-block">
+        <div class="prog-head">
+          <span class="prog-lbl">QUANTITÉ ESTIMÉE</span>
+          <span class="prog-val" id="pct-qte">0%</span>
+        </div>
+        <div class="prog-track">
+          <div class="prog-fill" id="bar-qte" style="width:0%;background:var(--accent2);"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--text3);margin-top:3px;">
+          <span>0 pcs</span>
+          <span id="cible-lbl-qte">cible — pcs</span>
+        </div>
+      </div>
+
+      <div class="graph-container">
+        <div class="graph-title">// COURBE POIDS TEMPS RÉEL — HX711 (100ms/pt) — LIGNE ROUGE = CIBLE</div>
+        <canvas id="wgraph"></canvas>
+      </div>
+
+      <div class="panel-title" style="margin-top:4px;">Affichage LCD 20×4</div>
+      <div class="lcd-wrap">
+        <div class="lcd-line" id="l1">=== SMART WAREHOUSE ===</div>
+        <div class="lcd-line" id="l2">DRAEXLMAIER - METS  </div>
+        <div class="lcd-line" id="l3">Scannez badge RFID  </div>
+        <div class="lcd-line" id="l4">CIP / DRÄXLMAIER<span class="lcd-cursor">_</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COL 3 : KPIs + Radar -->
+  <div class="col">
+    <div class="panel">
+      <div class="panel-title">Indicateurs système</div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-lbl">DISTRIBUTIONS</div><div class="kpi-val b" id="k-dist">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">ALERTES</div><div class="kpi-val r" id="k-alert">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">ERREURS</div><div class="kpi-val r" id="k-err">0</div></div>
+        <div class="kpi"><div class="kpi-lbl">STOCK MOY.</div><div class="kpi-val a" id="k-avg">—</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Vue radiale — structure conique</div>
+      <canvas id="radar-canvas" width="260" height="240"></canvas>
+    </div>
+    <div class="log-container">
+      <div class="log-head">
+        <span class="log-head-title">// SERIAL MONITOR — ESP32</span>
+        <span style="font-family:var(--mono);font-size:9px;color:var(--text3);" id="log-cnt">0 evt</span>
+      </div>
+      <div class="log-body" id="log-body"></div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const COSSES=[
+  {a:"A1135108",p:0.008000,max:2000},{a:"A1135109",p:0.008000,max:2000},
+  {a:"A4511701",p:0.002320,max:2500},{a:"A4512108",p:0.013100,max:1000},
+  {a:"A4512401",p:0.014460,max:1000},{a:"A4512402",p:0.002840,max:2500},
+  {a:"A4512708",p:0.009170,max:1200},{a:"A4512709",p:0.026380,max:800},
+  {a:"A4512711",p:0.011900,max:1000},{a:"A4512712",p:0.026250,max:800},
+  {a:"A4512713",p:0.026250,max:800},{a:"A4512716",p:0.023630,max:800},
+  {a:"A4512721",p:0.054400,max:500},{a:"A4512722",p:0.028330,max:600},
+  {a:"A4512723",p:0.021250,max:800},{a:"A4512730",p:0.009420,max:1200},
+  {a:"A4512731",p:0.021670,max:900},{a:"A4512733",p:0.006530,max:1500},
+  {a:"A4512734",p:0.006470,max:1500},{a:"A4512735",p:0.023880,max:800},
+  {a:"A4512736",p:0.006470,max:1500},{a:"A4512967",p:0.136670,max:300},
+  {a:"A4513920",p:0.073330,max:300},{a:"A4516716",p:0.076250,max:400},
+  {a:"A4516942",p:0.001530,max:33600},{a:"A4516947",p:0.037390,max:150},
+  {a:"A4517126",p:0.733750,max:80},{a:"A4517703",p:0.005540,max:1500},
+  {a:"A4517713",p:0.234500,max:200},{a:"A4517714",p:0.141900,max:300},
+  {a:"A4517715",p:0.170000,max:250},{a:"A4517727",p:0.025000,max:800},
+  {a:"A4517740",p:0.026250,max:800},{a:"A4517904",p:0.090000,max:400},
+  {a:"A4517909",p:0.017000,max:1000},{a:"A4517946",p:0.032000,max:500},
+  {a:"A4517947",p:0.009400,max:1000},{a:"A4517948",p:0.045000,max:400},
+  {a:"A4517949",p:0.046750,max:400},{a:"A4810701",p:0.009450,max:1200},
+  {a:"A4811701",p:0.000630,max:4000},{a:"A4812138",p:0.001000,max:3000},
+  {a:"A4812440",p:0.002840,max:2500},{a:"A4812724",p:0.030830,max:600},
+  {a:"A4812729",p:0.005870,max:1500},{a:"A4812730",p:0.005870,max:1500},
+  {a:"A4812731",p:0.004400,max:2000},{a:"A4812735",p:0.032290,max:700},
+  {a:"A4812922",p:0.004500,max:2000},{a:"A4812948",p:0.002880,max:2500},
+  {a:"A4812984",p:0.022220,max:900},{a:"A4813729",p:0.005190,max:1600},
+  {a:"A4813731",p:0.004930,max:1500},{a:"A4813732",p:0.008330,max:1200},
+  {a:"A4813733",p:0.018890,max:900},{a:"A4813735",p:0.054670,max:300},
+  {a:"A4813742",p:0.001740,max:2500},{a:"A4813763",p:0.001620,max:1600},
+  {a:"A4813903",p:0.001230,max:4000},{a:"A4813905",p:0.000980,max:4000}
+];
+
+const BADGES=[
+  {uid:"A3F2B1C4",op:"Hamza Belhaj",   slot:0,  qte:2000,  art:"A1135108"},
+  {uid:"D5E6F78A",op:"Sana Mansouri",  slot:7,  qte:800,   art:"A4512709"},
+  {uid:"12AB34CD",op:"Walid Trabelsi", slot:40, qte:4000,  art:"A4811701"},
+  {uid:"AABBCCDD",op:"Amira Kefi",     slot:26, qte:80,    art:"A4517126"},
+  {uid:"11223344",op:"Karim Dridi",    slot:24, qte:33600, art:"A4516942"},
+];
+
+let slots=COSSES.slice(0,60).map((c,i)=>({...c,qty:Math.floor(c.max*(0.35+Math.random()*0.55))}));
+let selBadge=null, distActive=false;
+let distCount=0, errCount=0, alertCount=0;
+let wHist=new Array(120).fill(0);
+let logs=[];
+let selSlot=-1;
+
+// ── HELPERS ──────────────────────────────────────────────────
+function p2(n){return n<10?'0'+n:n;}
+function ts(){const d=new Date();return p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds());}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function addLog(msg,type='info'){
+  logs.unshift({t:ts(),msg,type});
+  if(logs.length>100)logs.pop();
+  renderLog();
+}
+function renderLog(){
+  document.getElementById('log-body').innerHTML=
+    logs.slice(0,30).map(l=>`<div class="log-line"><span class="log-t">${l.t}</span><span class="log-m log-${l.type}">${l.msg}</span></div>`).join('');
+  document.getElementById('log-cnt').textContent=logs.length+' evt';
+}
+function setLCD(l1,l2,l3,l4){
+  [l1,l2,l3,l4].forEach((t,i)=>{
+    const el=document.getElementById('l'+(i+1));
+    const txt=(t||'').padEnd(20).substring(0,20);
+    el.textContent=txt;
+    if(i===3)el.innerHTML=txt+'<span class="lcd-cursor">_</span>';
+  });
+}
+function setStage(n){
+  for(let i=0;i<6;i++){
+    const el=document.getElementById('s'+i);
+    if(i<n)el.className='stage done';
+    else if(i===n)el.className='stage active';
+    else el.className='stage';
+  }
+}
+function setSysChip(txt,cls){
+  const c=document.getElementById('sys-chip');
+  c.textContent=txt;
+  c.className='chip chip-'+cls;
+}
+function pctColor(p){
+  if(p<20)return'#ef4444';
+  if(p<60)return'#f59e0b';
+  return'#22c55e';
+}
+
+// ── RENDER BADGES ─────────────────────────────────────────────
+function renderBadges(){
+  document.getElementById('badge-list').innerHTML=BADGES.map((b,i)=>{
+    const c=COSSES[b.slot];
+    const poids=(c.p*1000).toFixed(3);
+    const cible=(b.qte*c.p).toFixed(4);
+    return `<div class="badge-card${selBadge===i?' active':''}" id="bc-${i}" onclick="scanBadge(${i})">
+      <div class="bc-row">
+        <span class="bc-uid">${b.uid}</span>
+        <span class="bc-qte">${b.qte.toLocaleString()} pcs</span>
+      </div>
+      <div class="bc-op">${b.op}</div>
+      <div class="bc-meta">
+        <span class="bc-art">${b.art}</span>
+        <span class="bc-poids">${poids} mg/pc → ${cible}g</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── RENDER SLOT LIST ──────────────────────────────────────────
+function renderSlotList(){
+  document.getElementById('slot-list').innerHTML=slots.map((s,i)=>{
+    const pct=Math.round(s.qty/s.max*100);
+    const col=pctColor(pct);
+    return `<div class="slot-item${selSlot===i?' sel':''}" onclick="selectSlot(${i})">
+      <div class="slot-dot" style="background:${col};"></div>
+      <span class="slot-num">#${String(i+1).padStart(2,'0')}</span>
+      <span class="slot-art">${s.a}</span>
+      <span class="slot-pct" style="color:${col};">${pct}%</span>
+    </div>`;
+  }).join('');
+}
+
+function selectSlot(i){selSlot=i;renderSlotList();drawRadar();}
+
+// ── RADAR ─────────────────────────────────────────────────────
+function drawRadar(){
+  const cv=document.getElementById('radar-canvas');
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height;
+  const cx=W/2,cy=H/2+5;
+  const RO=108,RI=28,N=60;
+  ctx.clearRect(0,0,W,H);
+
+  for(let i=0;i<N;i++){
+    const a0=-Math.PI/2+i*(Math.PI*2/N);
+    const a1=a0+(Math.PI*2/N)-0.03;
+    const s=slots[i];
+    const pct=s.max>0?s.qty/s.max:0;
+    const fill=RI+(RO-RI)*pct;
+    const isSel=i===selSlot||(selBadge!==null&&BADGES[selBadge].slot===i);
+
+    ctx.beginPath();
+    ctx.moveTo(cx+RI*Math.cos(a0),cy+RI*Math.sin(a0));
+    ctx.arc(cx,cy,RO,a0,a1);
+    ctx.lineTo(cx+RI*Math.cos(a1),cy+RI*Math.sin(a1));
+    ctx.arc(cx,cy,RI,a1,a0,true);
+    ctx.closePath();
+    ctx.fillStyle=isSel?'rgba(0,212,168,0.12)':'rgba(255,255,255,0.03)';
+    ctx.fill();
+    ctx.strokeStyle=isSel?'rgba(0,212,168,0.6)':'rgba(255,255,255,0.06)';
+    ctx.lineWidth=isSel?1.5:0.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx+RI*Math.cos(a0),cy+RI*Math.sin(a0));
+    ctx.arc(cx,cy,fill,a0,a1);
+    ctx.lineTo(cx+RI*Math.cos(a1),cy+RI*Math.sin(a1));
+    ctx.arc(cx,cy,RI,a1,a0,true);
+    ctx.closePath();
+    const col=pctColor(pct*100);
+    ctx.fillStyle=col;
+    ctx.globalAlpha=isSel?0.8:0.45;
+    ctx.fill();
+    ctx.globalAlpha=1;
+  }
+
+  // Centre
+  ctx.beginPath();ctx.arc(cx,cy,RI-2,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,212,168,0.06)';ctx.fill();
+  ctx.strokeStyle='rgba(0,212,168,0.3)';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle='rgba(0,212,168,0.7)';ctx.font='7px JetBrains Mono,monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('HX711',cx,cy-4);ctx.fillText('CENT.',cx,cy+4);
+}
+
+// ── WEIGHT GRAPH ──────────────────────────────────────────────
+function drawGraph(cible){
+  const cv=document.getElementById('wgraph');
+  const W=cv.offsetWidth||400,H=80;
+  cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const maxV=Math.max(cible*1.15,0.001);
+
+  if(cible>0){
+    const yc=H-(cible/maxV)*(H-6)-3;
+    ctx.beginPath();ctx.moveTo(0,yc);ctx.lineTo(W,yc);
+    ctx.strokeStyle='rgba(239,68,68,0.5)';ctx.lineWidth=1;
+    ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
+
+    // Tolérance zone
+    if(selBadge!==null){
+      const tol=3*COSSES[BADGES[selBadge].slot].p;
+      const y1=H-((cible-tol)/maxV)*(H-6)-3;
+      const y2=H-((cible+tol)/maxV)*(H-6)-3;
+      ctx.fillStyle='rgba(239,68,68,0.07)';
+      ctx.fillRect(0,y2,W,y1-y2);
+    }
+  }
+
+  ctx.beginPath();
+  wHist.forEach((v,i)=>{
+    const x=i/(wHist.length-1)*W;
+    const y=H-(v/maxV)*(H-6)-3;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle='#00d4a8';ctx.lineWidth=1.5;ctx.stroke();
+
+  // Gradient fill
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'rgba(0,212,168,0.15)');
+  grad.addColorStop(1,'rgba(0,212,168,0)');
+  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();
+  ctx.fillStyle=grad;ctx.fill();
+}
+
+function updateWeight(val,cible,qte,qteCible){
+  const pct=cible>0?Math.min(100,Math.round(val/cible*100)):0;
+  const qpct=qteCible>0?Math.min(100,Math.round(qte/qteCible*100)):0;
+  const col=pct<80?'#00d4a8':pct<95?'#f59e0b':'#ef4444';
+
+  document.getElementById('w-now').textContent=val.toFixed(4);
+  document.getElementById('w-now').style.color=pct>95?'#ef4444':pct>80?'#f59e0b':'#e8eaf0';
+  document.getElementById('qte-now').textContent=qte.toLocaleString();
+  document.getElementById('pct-poids').textContent=pct+'%';
+  document.getElementById('pct-qte').textContent=qpct+'%';
+  document.getElementById('bar-poids').style.width=pct+'%';
+  document.getElementById('bar-poids').style.background=col;
+  document.getElementById('bar-qte').style.width=qpct+'%';
+
+  wHist.push(val);if(wHist.length>120)wHist.shift();
+  drawGraph(cible);
+  updateKPIs();
+}
+
+// ── SCAN BADGE ────────────────────────────────────────────────
+function scanBadge(i){
+  if(distActive)return;
+  selBadge=i;
+  const b=BADGES[i];
+  const c=COSSES[b.slot];
+  const cible=(b.qte*c.p).toFixed(4);
+  const tol=(3*c.p).toFixed(6);
+  const seuil=((b.qte*c.p)-(3*c.p)).toFixed(4);
+
+  // Animation
+  const el=document.getElementById('bc-'+i);
+  el.classList.add('scanning');
+  setTimeout(()=>el.classList.remove('scanning'),400);
+  document.getElementById('scan-ring').className='scan-ring active';
+  setTimeout(()=>document.getElementById('scan-ring').className='scan-ring',700);
+
+  renderBadges();
+  selSlot=b.slot;
+  renderSlotList();
+  drawRadar();
+
+  addLog('[RFID] Badge scanné: '+b.uid,'sys');
+  addLog('[RFID] Opérateur identifié: '+b.op,'ok');
+  addLog('[RFID] Article: '+b.art+' | Slot: '+(b.slot+1),'ok');
+  addLog('[RFID] Quantité demandée: '+b.qte.toLocaleString()+' pcs','info');
+  addLog('[CALCUL] Poids_unitaire = '+c.p.toFixed(6)+' g/pcs','info');
+  addLog('[CALCUL] Poids_cible = '+b.qte+' × '+c.p.toFixed(6)+' = '+cible+' g','info');
+  addLog('[CALCUL] Tolérance = ±3 × '+c.p.toFixed(6)+' = ±'+tol+' g','info');
+  addLog('[CALCUL] Seuil fermeture = '+seuil+' g','warn');
+
+  setStage(1);
+  setSysChip('BADGE SCANNED','info');
+
+  // Afficher calcul
+  document.getElementById('calcul-area').innerHTML=`
+    <div class="calcul-card">
+      <div class="calc-formula">${b.qte.toLocaleString()} × ${c.p.toFixed(6)} g/pcs</div>
+      <div class="calc-eq">
+        <span class="calc-result">${cible}</span>
+        <span class="calc-unit">g</span>
+      </div>
+      <div class="calc-tol">Tolérance : ±${tol} g (±3 pièces)</div>
+      <div class="calc-stop">⚡ Arrêt servo quand poids ≥ ${seuil} g</div>
+    </div>
+  `;
+
+  document.getElementById('w-target').textContent='Cible : '+cible+' g';
+  document.getElementById('qte-target').textContent='/ '+b.qte.toLocaleString()+' pcs';
+  document.getElementById('cible-lbl-poids').textContent='cible '+cible+' g';
+  document.getElementById('cible-lbl-qte').textContent='cible '+b.qte.toLocaleString()+' pcs';
+
+  setLCD(b.op.substring(0,20), b.art+' '+b.qte+' pcs', 'Cible:'+cible+'g', 'OK=Lancer dist.');
+  document.getElementById('btn-dist').disabled=false;
+  wHist=new Array(120).fill(0);
+  drawGraph(parseFloat(cible));
+}
+
+// ── DISTRIBUTION ──────────────────────────────────────────────
+async function lancerDistribution(){
+  if(selBadge===null||distActive)return;
+  const b=BADGES[selBadge];
+  const c=COSSES[b.slot];
+  const cible=b.qte*c.p;
+  const tol=3*c.p;
+  const seuil=cible-tol;
+
+  distActive=true;
+  document.getElementById('btn-dist').disabled=true;
+  setSysChip('DISTRIBUTING','warn');
+
+  // ── S2 : Tare ──
+  setStage(2);
+  setLCD(b.art,'Etape: TARE','Plateau vide...','Ne pas toucher !');
+  document.getElementById('status-pill').textContent='Tare en cours...';
+  document.getElementById('status-pill').style.cssText='color:#0097ff;border-color:rgba(0,151,255,0.4);background:rgba(0,151,255,0.08);';
+  addLog('[HX711] Tare — remise à zéro du capteur','info');
+  for(let t=0;t<10;t++){wHist.push(0);if(wHist.length>120)wHist.shift();drawGraph(cible);await sleep(60);}
+
+  // ── S3 : Ouverture trappe → distribution ──
+  setStage(3);
+  addLog('[SERVO] Trappe slot '+(b.slot+1)+' OUVERTE','ok');
+  addLog('[DIST] Distribution en cours — cosses en chute','info');
+  setLCD(b.art,'Trappe OUVERTE','0.0000 / '+cible.toFixed(4)+'g','0 / '+b.qte.toLocaleString()+' pcs');
+  document.getElementById('status-pill').textContent='Trappe ouverte — distribution...';
+  document.getElementById('status-pill').style.cssText='color:#00d4a8;border-color:rgba(0,212,168,0.4);background:rgba(0,212,168,0.08);';
+
+  let pw=0;
+  const speed=cible/100;
+
+  while(pw<seuil){
+    pw+=speed*(0.88+Math.random()*0.25);
+    pw=Math.min(pw,cible*1.01);
+    const qe=Math.round(pw/c.p);
+    updateWeight(pw,cible,qe,b.qte);
+    const la=(pw.toFixed(4)+'/'+cible.toFixed(4)+'g').substring(0,20);
+    const lb=(qe.toLocaleString()+' / '+b.qte.toLocaleString()+' pcs').substring(0,20);
+    setLCD(b.art,'Distribution...',la,lb);
+    await sleep(60);
+  }
+
+  // ── S4 : Arrêt automatique ──
+  setStage(4);
+  addLog('[ESP32] Seuil atteint: '+pw.toFixed(4)+'g ≥ '+seuil.toFixed(4)+'g','warn');
+  addLog('[SERVO] Trappe '+( b.slot+1)+' FERMÉE AUTOMATIQUEMENT','ok');
+  document.getElementById('status-pill').textContent='⚡ ARRÊT AUTO — trappe fermée';
+  document.getElementById('status-pill').style.cssText='color:#f59e0b;border-color:rgba(245,158,11,0.4);background:rgba(245,158,11,0.08);';
+  setLCD(b.art,'Trappe FERMEE','Stabilisation...','Mesure finale...');
+
+  // Léger overshoot + stabilisation
+  const os=pw+tol*0.3*(Math.random());
+  for(let t=0;t<15;t++){
+    const v=pw+(os-pw)*(t<8?t/8:(15-t)/7);
+    updateWeight(Math.max(0,v),cible,Math.round(v/c.p),b.qte);
+    await sleep(50);
+  }
+  await sleep(500);
+  const pf=cible*(0.993+Math.random()*0.012);
+  const qf=Math.round(pf/c.p);
+  updateWeight(pf,cible,qf,b.qte);
+
+  // ── S5 : Validation ──
+  setStage(5);
+  const ec=pf-cible;
+  const ecPcs=Math.round(ec/c.p);
+  addLog('[HX711] Poids final stabilisé: '+pf.toFixed(4)+' g','info');
+  addLog('[VALID] Cible: '+cible.toFixed(4)+'g | Mesuré: '+pf.toFixed(4)+'g','info');
+  addLog('[VALID] Écart: '+(ec>=0?'+':'')+ec.toFixed(4)+'g ('+(ecPcs>=0?'+':'')+ecPcs+' pcs)','info');
+
+  let statusTxt,statusCss;
+  if(Math.abs(ecPcs)<=3){
+    statusTxt='✓ VALIDÉ — ±'+Math.abs(ecPcs)+' pcs';
+    statusCss='color:#22c55e;border-color:rgba(34,197,94,0.4);background:rgba(34,197,94,0.08);';
+    addLog('[OK] Distribution validée: ~'+qf.toLocaleString()+' pcs distribuées','ok');
+    distCount++;
+  } else if(ecPcs>3){
+    statusTxt='⚠ SURPLUS +'+ecPcs+' pcs';
+    statusCss='color:#f59e0b;border-color:rgba(245,158,11,0.4);background:rgba(245,158,11,0.08);';
+    addLog('[WARN] Surplus détecté: +'+ecPcs+' pcs','warn');
+    errCount++;
+  } else {
+    statusTxt='✗ DÉFICIT '+ecPcs+' pcs';
+    statusCss='color:#ef4444;border-color:rgba(239,68,68,0.4);background:rgba(239,68,68,0.08);';
+    addLog('[ERR] Déficit détecté: '+ecPcs+' pcs','err');
+    errCount++;
+  }
+
+  document.getElementById('status-pill').textContent=statusTxt;
+  document.getElementById('status-pill').style.cssText=statusCss;
+  addLog('[MQTT] Résultat publié → warehouse/stock','sys');
+
+  // Màj stock
+  slots[b.slot].qty=Math.max(0,slots[b.slot].qty-qf);
+  if(slots[b.slot].max>0&&slots[b.slot].qty/slots[b.slot].max<0.2){
+    alertCount++;
+    addLog('[ALERTE] Stock bas slot '+(b.slot+1)+': '+Math.round(slots[b.slot].qty/slots[b.slot].max*100)+'%','warn');
+    addLog('[MQTT] Alerte → warehouse/alert','sys');
+  }
+
+  setLCD(b.art,'~'+qf.toLocaleString()+' pcs dist.','Pds:'+pf.toFixed(4)+'g',statusTxt.substring(0,20));
+  setSysChip('READY','ok');
+  renderSlotList();
+  drawRadar();
+  updateKPIs();
+
+  await sleep(4000);
+  distActive=false;
+  document.getElementById('btn-dist').disabled=false;
+  setStage(-1);
+  setSysChip('AWAITING BADGE','info');
+  setLCD('=== SMART WAREHOUSE ===','DRAEXLMAIER METS','Scannez badge RFID','CIP / DRÄXLMAIER');
+}
+
+function updateKPIs(){
+  const alerts=slots.filter(s=>s.max>0&&s.qty/s.max<0.2).length;
+  const avgs=slots.filter(s=>s.max>0);
+  const avg=avgs.length?Math.round(avgs.reduce((a,s)=>a+s.qty/s.max*100,0)/avgs.length):0;
+  document.getElementById('k-dist').textContent=distCount;
+  document.getElementById('k-alert').textContent=alerts;
+  document.getElementById('k-err').textContent=errCount;
+  document.getElementById('k-avg').textContent=avg+'%';
+}
+
+function resetSys(){
+  distActive=false;selBadge=null;
+  wHist=new Array(120).fill(0);
+  document.getElementById('calcul-area').innerHTML='<div class="calcul-card" style="text-align:center;padding:20px;"><div style="font-family:var(--mono);font-size:11px;color:var(--text3);">En attente du scan badge...</div></div>';
+  document.getElementById('w-target').textContent='Cible : — g';
+  document.getElementById('qte-target').textContent='/ — pcs';
+  document.getElementById('bar-poids').style.width='0%';
+  document.getElementById('bar-qte').style.width='0%';
+  document.getElementById('pct-poids').textContent='0%';
+  document.getElementById('pct-qte').textContent='0%';
+  document.getElementById('w-now').textContent='0.0000';
+  document.getElementById('qte-now').textContent='0';
+  document.getElementById('cible-lbl-poids').textContent='cible — g';
+  document.getElementById('cible-lbl-qte').textContent='cible — pcs';
+  document.getElementById('status-pill').textContent='En attente';
+  document.getElementById('status-pill').style.cssText='color:var(--text3);border-color:var(--border2);background:var(--bg3);';
+  document.getElementById('btn-dist').disabled=true;
+  setSysChip('AWAITING BADGE','info');
+  setStage(-1);
+  drawGraph(0);
+  setLCD('=== SMART WAREHOUSE ===','DRAEXLMAIER METS','Scannez badge RFID','CIP / DRÄXLMAIER');
+  renderBadges();
+  addLog('[RESET] Système réinitialisé','sys');
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+addLog('[BOOT] ESP32 DevKit V1 DOIT — démarrage','sys');
+addLog('[BOOT] Firmware v3.0 — Smart Warehouse DRÄXLMAIER','sys');
+addLog('[SPI] RC522 RFID initialisé','ok');
+addLog('[I2C] LCD 20x4 @ 0x27 — OK','ok');
+addLog('[I2C] PCA9685 #1 @ 0x40 — 32 servos','ok');
+addLog('[I2C] PCA9685 #2 @ 0x41 — 28 servos','ok');
+addLog('[HX711] Capteur central — tare OK','ok');
+addLog('[WIFI] Connecté — IP: 192.168.1.42','ok');
+addLog('[MQTT] Broker 192.168.1.100:1883 — OK','ok');
+addLog('[SYS] Système prêt — en attente badge RFID','sys');
+
+renderBadges();
+renderSlotList();
+drawRadar();
+drawGraph(0);
+updateKPIs();
+
+// Auto-update radar
+setInterval(()=>{
+  slots.forEach(s=>{if(Math.random()<0.02&&!distActive)s.qty=Math.max(0,s.qty-1);});
+  drawRadar();updateKPIs();
+},10000);
+</script>
+</body>
+</html>
